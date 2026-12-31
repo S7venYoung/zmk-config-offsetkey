@@ -347,3 +347,5 @@ layers:
 combos:
 - p: [0, 11]
   k: $$mdi:progress-download$$
+- p: [47, 58]
+  k: '&ok_link'
