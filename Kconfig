@@ -10,3 +10,25 @@ config EYELASH_DEBOUNCE_ADJUST
       "debounce"/"ms" (1-20 ms, default 3 ms), applies the runtime value in
       zmk_debounce_update() and syncs it to the peripheral half. Also builds
       the zero-parameter eyelash,behavior-debounce-adjust behavior driver.
+
+config ZMK_KEY_STATS
+    bool "Track physical key press statistics"
+    default n
+    depends on SETTINGS
+
+config ZMK_KEY_STATS_SAVE_DEBOUNCE_SECONDS
+    int "Delay before saving key statistics"
+    default 30
+    depends on ZMK_KEY_STATS
+
+config ZMK_KEY_STATS_SAVE_PRESS_INTERVAL
+    int "Save key statistics every N key presses"
+    default 50
+    depends on ZMK_KEY_STATS
+
+config OFFSETKEY_LINK
+    bool "Offsetkey Link BLE companion (128x64 Dongle theme upload + daily stats)"
+    default n
+    depends on ZMK_CUSTOM_SETTINGS
+    depends on SETTINGS
+    depends on BT

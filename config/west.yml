@@ -66,9 +66,6 @@ manifest:
       import: true
     - name: zmk-feature-kscan-diagnostics
     # ---- third-party helpers still needed by this firmware ----
-    - name: zmk-dongle-display
-      remote: tokyo2006
-      revision: main
     - name: zmk-board-eyelash
       remote: a741725193
       revision: v4.0

@@ -49,6 +49,12 @@
                 delta = <1>;
             };
 
+            ok_link: ok_link {
+                compatible = "offsetkey,behavior-link";
+                #binding-cells = <0>;
+                display-name = "Offsetkey Link";
+            };
+
         ltq: ltq {
             compatible = "zmk,behavior-hold-tap";
             label = "LTQ";
@@ -74,6 +80,12 @@
         flash {
             bindings = <&bootloader>;
             key-positions = <0 11>;
+        };
+
+        link_toggle {
+            timeout-ms = <60>;
+            key-positions = <47 58>;
+            bindings = <&ok_link>;
         };
     };
 

@@ -1,10 +1,52 @@
-name: Build ZMK firmware
+name: Build Offsetkey Mobile Firmware
 on:
   workflow_dispatch:
   push:
+    branches: [codex/offsetkey-mobile]
     paths-ignore:
       - "keymap-drawer/**"
 
 jobs:
   build:
-    uses: cormoran/zmk/.github/workflows/build-user-config.yml@main+dya
+    runs-on: ubuntu-latest
+    container: zmkfirmware/zmk-build-arm:stable
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - run: python3 scripts/test_link.py
+      - name: Initialize West workspace
+        run: |
+          west init -l config
+          west update --narrow
+          west zephyr-export
+      - name: Build peripherals (unpatched ZMK)
+        run: |
+          mkdir -p firmware
+          west build -s zmk/app -b eyelash_nano -d build/left -- \
+            -DZMK_CONFIG="$GITHUB_WORKSPACE/config" \
+            -DZMK_EXTRA_MODULES="$GITHUB_WORKSPACE" \
+            -DSHIELD=offsetkey_peripheral_left
+          cp build/left/zephyr/zmk.uf2 firmware/offsetkey_peripheral_left.uf2
+          west build -s zmk/app -b eyelash_nano -d build/right -- \
+            -DZMK_CONFIG="$GITHUB_WORKSPACE/config" \
+            -DZMK_EXTRA_MODULES="$GITHUB_WORKSPACE" \
+            -DSHIELD=offsetkey_peripheral_right
+          cp build/right/zephyr/zmk.uf2 firmware/offsetkey_peripheral_right.uf2
+      - name: Patch ZMK/Zephyr for Offsetkey Link and build Dongle
+        run: |
+          python3 scripts/patch_phone.py zmk/app zephyr
+          REV=$(git rev-parse --short=8 HEAD)
+          west build -s zmk/app -b eyelash_nano -d build/dongle -S studio-rpc-usb-uart -- \
+            -DZMK_CONFIG="$GITHUB_WORKSPACE/config" \
+            -DZMK_EXTRA_MODULES="$GITHUB_WORKSPACE" \
+            -DSHIELD="offsetkey_central_dongle dongle_display" \
+            -DCONFIG_ZMK_STUDIO=y -DCONFIG_ZMK_STUDIO_LOCKING=n \
+            -DCMAKE_C_FLAGS="-DOFFSETKEY_FW_REV=\\\"$REV\\\""
+          cp build/dongle/zephyr/zmk.uf2 firmware/offsetkey_dongle.uf2
+          cp build/dongle/zephyr/.config firmware/dongle_config.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: offsetkey-mobile-firmware
+          path: firmware/
+          if-no-files-found: error
