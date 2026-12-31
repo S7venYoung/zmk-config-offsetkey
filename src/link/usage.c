@@ -8,9 +8,11 @@
 #if IS_ENABLED(CONFIG_HWINFO)
 #include <zephyr/drivers/hwinfo.h>
 #endif
+#include <zmk/behavior.h>
 #include <zmk/event_manager.h>
 #include <zmk/events/battery_state_changed.h>
 #include <zmk/events/position_state_changed.h>
+#include <zmk/keymap.h>
 #include "offsetkey_link.h"
 
 #ifndef OFFSETKEY_FW_REV
@@ -165,11 +167,74 @@ static int on_peripheral_battery(const zmk_event_t *eh) {
 ZMK_LISTENER(offsetkey_usage_batt, on_peripheral_battery);
 ZMK_SUBSCRIPTION(offsetkey_usage_batt, zmk_peripheral_battery_state_changed);
 
+static void ok_encode_binding(uint32_t pos, uint8_t dst[4]) {
+    memset(dst, 0, 4);
+    const struct zmk_behavior_binding *b = zmk_keymap_get_layer_binding_at_idx(0, pos);
+    if (!b || !b->behavior_dev) return;
+    const char *n = b->behavior_dev;
+    uint8_t kind = 0, mods = 0;
+    uint16_t usage = 0;
+    if (!strcmp(n, "KEY_PRESS") || !strcmp(n, "kp")) {
+        uint8_t page = (uint8_t)((b->param1 >> 16) & 0xFFu);
+        kind = (page == 0x0Cu) ? 9u : 1u;
+        mods = (uint8_t)((b->param1 >> 24) & 0xFFu);
+        usage = (uint16_t)(b->param1 & 0xFFFFu);
+    } else if (!strcmp(n, "MOD_TAP") || !strcmp(n, "mt")) {
+        kind = 1u;
+        mods = (uint8_t)((b->param2 >> 24) & 0xFFu);
+        usage = (uint16_t)(b->param2 & 0xFFFFu);
+    } else if (!strcmp(n, "LAYER_TAP") || !strcmp(n, "lt")) {
+        if (b->param2) {
+            kind = 1u;
+            mods = (uint8_t)((b->param2 >> 24) & 0xFFu);
+            usage = (uint16_t)(b->param2 & 0xFFFFu);
+        } else {
+            kind = 2u;
+            usage = (uint16_t)(b->param1 & 0xFFFFu);
+        }
+    } else if (!strcmp(n, "MO") || !strcmp(n, "TO") || !strcmp(n, "TOG") || !strcmp(n, "SL") ||
+               strstr(n, "LAYER") || strstr(n, "mo") == n) {
+        kind = 2u;
+        usage = (uint16_t)(b->param1 & 0xFFFFu);
+    } else if (!strcmp(n, "BT") || !strcmp(n, "BLUETOOTH")) {
+        kind = 3u;
+        mods = (uint8_t)(b->param1 & 0xFFu);
+        usage = (uint16_t)(b->param2 & 0xFFFFu);
+    } else if (!strcmp(n, "TRANS") || !strcmp(n, "TRANSPARENT")) {
+        kind = 4u;
+    } else if (!strcmp(n, "NONE")) {
+        kind = 5u;
+    } else if (strstr(n, "RGB") || strstr(n, "BL")) {
+        kind = 6u;
+    } else if (strstr(n, "MKP") || strstr(n, "MMV") || strstr(n, "MSC") || strstr(n, "MOUSE")) {
+        kind = 7u;
+        usage = (uint16_t)(b->param1 & 0xFFFFu);
+    } else if (strstr(n, "SOFT_OFF") || strstr(n, "RESET") || strstr(n, "BOOT")) {
+        kind = 8u;
+    }
+    dst[0] = kind;
+    dst[1] = mods;
+    sys_put_le16(usage, dst + 2);
+}
+
 unsigned offsetkey_usage_call(const uint8_t *req, uint8_t *out) {
     uint16_t index = sys_get_le16(req + 1);
     uint16_t today = sys_get_le16(req + 3);
     uint32_t seconds = sys_get_le32(req + 5);
     uint32_t now_ms = k_uptime_get_32();
+
+    if (index == 65534u) {
+        out[0] = 1u;
+        sys_put_le16(index, out + 1);
+        out[3] = 0u;
+        sys_put_le32(source_id(), out + 4);
+        sys_put_le16(0u, out + 8);
+        sys_put_le16((uint16_t)OK_KEYS, out + 10);
+        for (unsigned k = 0; k < OK_KEYS; k++) {
+            ok_encode_binding(k, out + 12u + k * 4u);
+        }
+        return OK_STATS_ROW_BYTES;
+    }
 
     k_mutex_lock(&usage_mutex, K_FOREVER);
     bool was_synced = clock_synced;
