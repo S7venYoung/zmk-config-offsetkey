@@ -77,11 +77,11 @@ static void refresh_overlays(struct zmk_widget_custom_theme *w) {
     }
 
     /* 1: Output */
-    struct zmk_endpoint_instance ep = zmk_endpoints_selected();
+    struct zmk_endpoint_instance ep = zmk_endpoint_get_selected();
     if (ep.transport == ZMK_TRANSPORT_USB) {
         snprintf(texts[1], sizeof(texts[1]), "USB");
     } else {
-        snprintf(texts[1], sizeof(texts[1]), "B%u", (unsigned)(ep.ble.profile_index + 1));
+        snprintf(texts[1], sizeof(texts[1]), "B%d", zmk_ble_active_profile_index() + 1);
     }
 
     /* 2: Layer */
